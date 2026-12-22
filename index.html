@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>엄마 길찾기</title>
+<meta name="claude:search" content="미리 저장한 왕복 경로를 큰 버튼 하나로 네이버 지도에서 여는 간편 길찾기 화면. 갈 때와 올 때 버튼이 따로 있다.">
+<link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#fff;--ink:#14231b;--go:#00643c;--on:#fff;--sign:#ffd43b;--line:#c9d3cd}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#101813;--ink:#f2f7f4;--go:#4fd394;--on:#06150d;--line:#3a4a41}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#101813;--ink:#f2f7f4;--go:#4fd394;--on:#06150d;--line:#3a4a41}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 20px/1.5 "Gothic A1",sans-serif;word-break:keep-all}
+main{max-width:480px;margin:auto;padding:20px 16px 40px}
+h1{font-size:34px;font-weight:800;margin:0 0 16px}
+h2{font-size:26px;margin:24px 0 10px}
+button,.btn,input{font:inherit;font-weight:800;border-radius:14px;min-height:64px;width:100%}
+button,.btn{display:block;border:3px solid var(--go);background:var(--bg);color:var(--go);padding:12px;text-align:center;text-decoration:none;cursor:pointer;margin:10px 0}
+.fill{background:var(--go);color:var(--on);font-size:26px}
+.place{background:var(--go);color:var(--on);font-size:30px;min-height:96px;align-content:center}.home{background:var(--sign);border-color:var(--sign);color:#14231b}
+input{border:3px solid var(--line);background:var(--bg);color:var(--ink);padding:0 14px;margin:6px 0;font-weight:500}
+ol{background:var(--sign);color:#14231b;border-radius:14px;padding:14px 14px 14px 44px;font-size:23px;font-weight:800}
+:focus-visible{outline:4px solid var(--sign)}
+.row{display:flex;gap:8px;align-items:center}.row span{flex:1}.row button{width:auto;min-height:48px;padding:6px 14px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<section id="home">
+  <h1>어디로 갈까요?</h1>
+  <p>버튼을 누르면 지도가 열려요.</p>
+  <div id="list"></div>
+  <button id="edit">경로 바꾸기 (가족용)</button>
+</section>
+<section id="set" hidden>
+  <h1>자주 가는 경로</h1>
+  <div id="rows"></div>
+  <h2>새로 추가</h2>
+  <input id="n" placeholder="목적지 이름 (예: 병원)" aria-label="목적지 이름">
+  <input id="g" placeholder="갈 때: 경로 공유 링크" aria-label="갈 때 링크">
+  <input id="c" placeholder="올 때: 경로 공유 링크" aria-label="올 때 링크">
+  <p id="msg" role="status"></p>
+  <button class="fill" id="add">저장하기</button>
+  <button id="back">처음으로</button>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let routes=[];
+try{routes=JSON.parse(localStorage.getItem('routes'))||[]}catch(e){}
+function save(){try{localStorage.setItem('routes',JSON.stringify(routes));return true}catch(e){return false}}
+function el(tag,text,cls){const x=document.createElement(tag);x.textContent=text;x.className=cls||'';return x}
+function parse(v,name){
+  const m=v.match(/https:\/\/(naver\.me|map\.naver\.com|maps\.app\.goo\.gl|maps\.google\.com)\/\S+/);
+  if(m)return m[0];
+  const c=v.trim().match(/^(3[3-9]\.\d+)\s*,\s*(1[23]\d\.\d+)$/);
+  return c?'nmap://route/public?dlat='+c[1]+'&dlng='+c[2]+'&dname='+encodeURIComponent(name)+'&appname=mom.gil':'';
+}
+function link(text,href,cls){const a=el('a',text,cls);a.href=href;a.target='_blank';a.rel='noopener';return a}
+function render(){
+  $('list').replaceChildren(...routes.flatMap(r=>[el('h2',r.n),link(r.n+' 갈 때',r.go,'btn place'),link('집에 올 때',r.back,'btn place home')]));
+  if(!routes.length)$('list').textContent='아직 저장한 경로가 없어요. 가족이 아래 버튼으로 추가해 주세요.';
+  $('rows').replaceChildren(...routes.map((r,i)=>{
+    const row=el('div','','row');let armed=false;
+    const d=el('button','지우기');
+    d.onclick=()=>{if(!armed){armed=true;d.textContent='한 번 더';return}routes.splice(i,1);save();render()};
+    row.append(el('span',r.n),d);return row}));
+}
+function show(id){$('home').hidden=id!=='home';$('set').hidden=id!=='set';scrollTo(0,0)}
+$('edit').onclick=()=>show('set');
+$('back').onclick=()=>show('home');
+$('add').onclick=()=>{
+  const n=$('n').value.trim(),go=parse($('g').value,n),back=parse($('c').value,'집');
+  if(!n||!go||!back){$('msg').textContent='이름을 적고, 두 칸에 네이버 지도나 구글 지도 링크를 붙여 주세요.';return}
+  routes.push({n,go,back});
+  $('msg').textContent=save()?'저장했어요.':'이 브라우저에서는 저장이 되지 않아요.';
+  $('n').value=$('g').value=$('c').value='';render();
+};
+render();
+</script>
+</body>
+</html>
